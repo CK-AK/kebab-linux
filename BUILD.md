@@ -24,9 +24,13 @@ The defaults are Resolute GNOME and the deployed kernel configuration. Set `KEBA
 
 Armbian's ABL extension emits the matching `*.rootfs.img`, `*.boot_sm8250-oneplus-kebab.img` and recovery variant under the build output directory, optionally compressed. The standard kebab boot format appends the production DTB. The Android DTBO partition is a separate input managed per device; retain its verified original backup and hash for recovery.
 
+## Package a device-specific DTBO
+
+The standard Armbian build leaves the Android DTBO partition alone. For a separate DTBO build, inspect the verified donor table with `mkdtimg dump`. Build the matching kebab overlay sources with `dtc -@ -a 4` where applicable. Use an AOSP cfg file to preserve entry order, page size, IDs, revisions and custom values from the verified table. Run `mkdtimg cfg_create NEW_DTBO_IMG KEBAB_DTBO_CFG`, then compare its dump and hash against the release manifest. Keep an independently verified backup and follow the device's existing signing requirements. See the [AOSP DTBO format and tooling](https://source.android.com/docs/core/architecture/dto/partitions).
+
 ## Provenance and release
 
-The build framework baseline is Armbian `ddb935698ca1958c7f9c28ce8c19849a7a36366a`. The workspace diff updated the board, family kernel pin, APT diagnostics and HTTPS repository URLs, and carried historical 6.12 AMB655X and 6.18 kebab DTS patches. The system changes are in `armbian/kebab.patch`. The kernel changes are maintained in kebab-kernel's merged tree. The public rootfs overlay retains the desktop, device permissions and Wi-Fi power settings. The old workstation profile also contained device-specific account/SSH settings, a network profile and mail notification scripts that are local deployment inputs.
+The build framework baseline is Armbian `ddb935698ca1958c7f9c28ce8c19849a7a36366a`. The workspace diff updated the board, family kernel pin, APT diagnostics and HTTPS repository URLs, and carried historical 6.12 AMB655X and 6.18 kebab DTS patches. The system changes are in `armbian/kebab.patch` and retain the [Armbian license](armbian/COPYING). The kernel changes are maintained in kebab-kernel's merged tree. The public rootfs overlay retains the desktop, device permissions and Wi-Fi power settings. The old workstation profile also contained device-specific account/SSH settings, a network profile and mail notification scripts, dual-boot desktop helpers and an optional VNC unit that are local deployment inputs.
 
 For a release, record both Git commits, package checksums, toolchain and the hardware results in DRIVER_STATUS.md. Pair each boot with its rootfs and matching modules. Review firmware redistribution rights and the initramfs/rootfs contents before uploading artifacts.
 
