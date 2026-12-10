@@ -30,10 +30,17 @@ work_dir="${KEBAB_WORK_DIR:-$repo/work}"
 mkdir -p "$work_dir"
 run="$(mktemp -d "$work_dir/build.XXXXXX")"
 "$repo/bin/prepare-armbian" "$run/armbian"
-git init -q "$run/kernel"
-git -C "$run/kernel" fetch --depth=1 "$KERNEL_URL" "$KERNEL_REV"
-git -C "$run/kernel" show "FETCH_HEAD:$config_path" > "$run/armbian/userpatches/linux-sm8250-current.config"
+kernel_repo="$run/kernel"
 if [[ "$command" == build ]]; then
+    # Armbian's pinned revision creates a worktree from this shallow repository.
+    kernel_repo="$run/armbian/cache/git-bare/shallow-kernel-6.18"
+fi
+git init -q -b master "$kernel_repo"
+git -C "$kernel_repo" fetch --depth=1 "$KERNEL_URL" "$KERNEL_REV"
+git -C "$kernel_repo" show "FETCH_HEAD:$config_path" > "$run/armbian/userpatches/linux-sm8250-current.config"
+if [[ "$command" == build ]]; then
+    git -C "$kernel_repo" update-ref refs/heads/master "$KERNEL_REV"
+    touch "$kernel_repo/.git/armbian-bare-tree-done"
     mkdir "$run/armbian/userpatches/kebab-firmware"
     for blob in "${blobs[@]}"; do
         install -m644 "$firmware/$blob" "$run/armbian/userpatches/kebab-firmware/$blob"
@@ -51,5 +58,5 @@ exec ./compile.sh "$command" "${framework_options[@]}" BOARD=oneplus-kebab BRANC
     RELEASE="${KEBAB_RELEASE:-resolute}" BUILD_MINIMAL=no BUILD_DESKTOP=yes \
     DESKTOP_ENVIRONMENT=gnome DESKTOP_TIER=mid KERNEL_CONFIGURE=no \
     KERNEL_BTF=no EXPERT=yes SHARE_LOG=no COMPRESS_OUTPUTIMAGE=xz \
-    DISABLE_KERNEL_PATCHES=yes EXTRAWIFI=no KERNELSOURCE="$KERNEL_URL" \
+    DISABLE_KERNEL_PATCHES=yes EXTRAWIFI=no KERNEL_GIT=shallow KERNELSOURCE="$KERNEL_URL" \
     KERNELBRANCH="commit:$KERNEL_REV"
