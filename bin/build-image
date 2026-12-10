@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+source "$repo/armbian/revisions.env"
+command=build
+if [[ "${1:-}" == --config-only ]]; then
+    command=config-dump-json
+elif [[ $# != 0 ]]; then
+    echo 'Usage: bin/build-image [--config-only]' >&2
+    exit 2
+fi
+config="${KEBAB_CONFIG:-deployed}"
+case "$config" in
+    deployed) config_path=configs/kebab-deployed.config ;;
+    current) config_path=.config ;;
+    *) echo "Unknown KEBAB_CONFIG: $config" >&2; exit 2 ;;
+esac
+
+blobs=(a650_zap.mbn adsp.mbn cdsp.mbn venus.mbn)
+if [[ "$command" == build ]]; then
+    firmware="${KEBAB_FIRMWARE_DIR:?Set KEBAB_FIRMWARE_DIR to your authorized firmware input directory}"
+    for blob in "${blobs[@]}"; do
+        [[ -s "$firmware/$blob" ]] || { echo "Missing firmware input: $blob" >&2; exit 1; }
+    done
+fi
+
+mkdir -p "$repo/work"
+run="$(mktemp -d "$repo/work/build.XXXXXX")"
+"$repo/bin/prepare-armbian" "$run/armbian"
+git init -q "$run/kernel"
+git -C "$run/kernel" fetch --depth=1 "$KERNEL_URL" "$KERNEL_REV"
+git -C "$run/kernel" show "FETCH_HEAD:$config_path" > "$run/armbian/userpatches/linux-sm8250-current.config"
+if [[ "$command" == build ]]; then
+    mkdir "$run/armbian/userpatches/kebab-firmware"
+    for blob in "${blobs[@]}"; do
+        install -m644 "$firmware/$blob" "$run/armbian/userpatches/kebab-firmware/$blob"
+    done
+fi
+
+printf 'Build directory %s\n' "$run/armbian" >&2
+cd "$run/armbian"
+exec ./compile.sh "$command" BOARD=oneplus-kebab BRANCH=current \
+    RELEASE="${KEBAB_RELEASE:-resolute}" BUILD_MINIMAL=no BUILD_DESKTOP=yes \
+    DESKTOP_ENVIRONMENT=gnome DESKTOP_TIER=mid KERNEL_CONFIGURE=no \
+    KERNEL_BTF=no EXPERT=yes SHARE_LOG=no COMPRESS_OUTPUTIMAGE=xz \
+    DISABLE_KERNEL_PATCHES=yes EXTRAWIFI=no KERNELSOURCE="$KERNEL_URL" \
+    KERNELBRANCH="commit:$KERNEL_REV"

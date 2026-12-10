@@ -1,0 +1,110 @@
+diff --git a/config/boards/oneplus-kebab.conf b/config/boards/oneplus-kebab.conf
+index 6f5375a..8f6b5d5 100644
+--- a/config/boards/oneplus-kebab.conf
++++ b/config/boards/oneplus-kebab.conf
+@@ -18,6 +18,7 @@ function oneplus-kebab_is_userspace_supported() {
+ 	[[ "${RELEASE}" == "jammy" ]] && return 0
+ 	[[ "${RELEASE}" == "trixie" ]] && return 0
+ 	[[ "${RELEASE}" == "noble" ]] && return 0
++	[[ "${RELEASE}" == "resolute" ]] && return 0
+ 	return 1
+ }
+ 
+@@ -40,15 +41,13 @@ function post_family_tweaks_bsp__oneplus-kebab_firmware() {
+ 	install -Dm655 $SRC/packages/bsp/generate-bt-mac-addr/bt-fixed-mac.sh $destination/usr/local/bin/
+ 	install -Dm644 $SRC/packages/bsp/generate-bt-mac-addr/bt-fixed-mac.service $destination/usr/lib/systemd/system/
+ 
+-	# Kernel postinst script to update abl boot partition
+-	install -Dm655 $SRC/packages/bsp/oneplus-kebab/zz-update-abl-kernel $destination/etc/kernel/postinst.d/
+-
+-	# Add kebab firmwares
+-	mkdir -p $destination/lib/firmware/qcom/sm8250/OnePlus/kebab
+-	install -Dm644 $SRC/packages/bsp/oneplus-kebab/a650_zap.mbn $destination/lib/firmware/qcom/sm8250/OnePlus/
+-	install -Dm644 $SRC/packages/bsp/oneplus-kebab/adsp.mbn $destination/lib/firmware/qcom/sm8250/OnePlus/
+-	install -Dm644 $SRC/packages/bsp/oneplus-kebab/cdsp.mbn $destination/lib/firmware/qcom/sm8250/OnePlus/
+-	install -Dm644 $SRC/packages/bsp/oneplus-kebab/venus.mbn $destination/lib/firmware/qcom/sm8250/OnePlus/kebab
++	# These inputs are supplied by the builder outside both repositories.
++	for blob in a650_zap.mbn adsp.mbn cdsp.mbn venus.mbn; do
++		local firmware_target="qcom/sm8250/OnePlus"
++		[[ "${blob}" == "venus.mbn" ]] && firmware_target+="/kebab"
++		install -Dm644 "${USERPATCHES_PATH}/kebab-firmware/${blob}" \
++			"${destination}/lib/firmware/${firmware_target}/${blob}" || return 1
++	done
+ 
+ 	return 0
+ }
+diff --git a/config/sources/families/sm8250.conf b/config/sources/families/sm8250.conf
+index b075533..6323ac2 100644
+--- a/config/sources/families/sm8250.conf
++++ b/config/sources/families/sm8250.conf
+@@ -17,7 +17,7 @@ case $BRANCH in
+ 
+ 	current)
+ 		declare -g KERNEL_MAJOR_MINOR="6.18" # Major and minor versions of this kernel.
+-		declare -g KERNELBRANCH='branch:linux-6.18.y'
++		declare -g KERNELBRANCH="${KERNELBRANCH:-branch:linux-6.18.y}"
+ 		declare -g -i KERNEL_GIT_CACHE_TTL=120 # 2 minutes; this is a high-traffic repo
+ 		;;
+ 
+diff --git a/lib/functions/host/host-utils.sh b/lib/functions/host/host-utils.sh
+index 6c31ed7..f80fe71 100644
+--- a/lib/functions/host/host-utils.sh
++++ b/lib/functions/host/host-utils.sh
+@@ -186,7 +186,9 @@ function local_apt_deb_cache_prepare() {
+ 				sdcard_var_cache_apt_files_count=$(find "${sdcard_var_cache_apt_dir}" -type f | wc -l)
+ 				if [[ "${sdcard_var_cache_apt_files_count}" -gt 1 ]]; then # 1 cos of lockfile that might or not be there
+ 					display_alert "WARNING: SDCARD /var/cache/apt dir is not empty" "${when_used} :: ${sdcard_var_cache_apt_dir} (${sdcard_var_cache_apt_files_count} files)" "wrn"
+-					run_host_command_logged ls -lahtR "${sdcard_var_cache_apt_dir}" # list the contents so we can try and identify what is polluting it
++					# Keep this diagnostic bounded to the target directory. Recursive ls can
++					# cross unusual cache directory layouts and fail after dumping the rootfs.
++					run_host_command_logged ls -laht "${sdcard_var_cache_apt_dir}"
+ 				fi
+ 			fi
+ 		fi
+@@ -199,7 +201,8 @@ function local_apt_deb_cache_prepare() {
+ 				sdcard_var_lib_apt_lists_files_count=$(find "${sdcard_var_lib_apt_lists_dir}" -type f | wc -l)
+ 				if [[ "${sdcard_var_lib_apt_lists_files_count}" -gt 1 ]]; then # 1 cos of lockfile that might or not be there
+ 					display_alert "WARNING: SDCARD /var/lib/apt/lists dir is not empty" "${when_used} :: ${sdcard_var_lib_apt_lists_dir} (${sdcard_var_lib_apt_lists_files_count} files)" "wrn"
+-					run_host_command_logged ls -lahtR "${sdcard_var_lib_apt_lists_dir}" # list the contents so we can try and identify what is polluting it
++					# As above, a first-level listing is enough to identify pollution.
++					run_host_command_logged ls -laht "${sdcard_var_lib_apt_lists_dir}"
+ 				fi
+ 			fi
+ 		fi
+diff --git a/lib/functions/rootfs/apt-install.sh b/lib/functions/rootfs/apt-install.sh
+index cd3b73a..27acf1b 100644
+--- a/lib/functions/rootfs/apt-install.sh
++++ b/lib/functions/rootfs/apt-install.sh
+@@ -20,7 +20,9 @@ function apt_purge_unneeded_packages_and_clean_apt_caches() {
+ 	dir_var_cache_apt_file_count="$(find "${SDCARD}${dir_var_cache_apt}" -type f | wc -l)"
+ 	if [[ "${dir_var_cache_apt_file_count}" -gt 1 ]]; then # there is sometimes at least one file, the lock file
+ 		display_alert "SDCARD ${dir_var_cache_apt} is not empty" "${dir_var_cache_apt} :: ${dir_var_cache_apt_file_count} files" "wrn"
+-		run_host_command_logged ls -lahtR "${SDCARD}${dir_var_cache_apt}"
++		# A bounded diagnostic avoids following unusual directory layouts out of
++		# the apt cache and turning a harmless warning into a fatal ls error.
++		run_host_command_logged ls -laht "${SDCARD}${dir_var_cache_apt}"
+ 		wait_for_disk_sync "after listing ${SDCARD}${dir_var_cache_apt}"
+ 	else
+ 		display_alert "SDCARD ${dir_var_cache_apt} is empty" "${dir_var_cache_apt} :: ${dir_var_cache_apt_file_count} files" "debug"
+@@ -34,7 +36,7 @@ function apt_purge_unneeded_packages_and_clean_apt_caches() {
+ 	dir_var_lib_apt_lists_file_count="$(find "${SDCARD}${dir_var_lib_apt_lists}" -type f | wc -l)"
+ 	if [[ "${dir_var_lib_apt_lists_file_count}" -gt 1 ]]; then # there is sometimes at least one file, the lock file
+ 		display_alert "SDCARD ${dir_var_lib_apt_lists} is not empty" "${dir_var_lib_apt_lists} :: ${dir_var_lib_apt_lists_file_count} files" "wrn"
+-		run_host_command_logged ls -lahtR "${SDCARD}${dir_var_lib_apt_lists}"
++		run_host_command_logged ls -laht "${SDCARD}${dir_var_lib_apt_lists}"
+ 		wait_for_disk_sync "after listing ${SDCARD}${dir_var_cache_apt}"
+ 	else
+ 		display_alert "SDCARD ${dir_var_lib_apt_lists} is empty" "${dir_var_lib_apt_lists} :: ${dir_var_lib_apt_lists_file_count} files" "debug"
+diff --git a/lib/functions/rootfs/distro-specific.sh b/lib/functions/rootfs/distro-specific.sh
+index 61adda2..7db5eb4 100644
+--- a/lib/functions/rootfs/distro-specific.sh
++++ b/lib/functions/rootfs/distro-specific.sh
+@@ -316,7 +316,7 @@ function create_sources_list_and_deploy_repo_key() {
+ 	fi
+ 	cat <<- EOF > "${basedir}"/etc/apt/sources.list.d/armbian.sources
+ 		Types: deb
+-		URIs: http://${armbian_mirror}
++		URIs: https://${armbian_mirror}
+ 		Suites: $RELEASE
+ 		Components: ${components[*]}
+ 		Signed-By: ${APT_SIGNING_KEY_FILE}

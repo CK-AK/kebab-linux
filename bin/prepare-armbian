@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+source "$repo/armbian/revisions.env"
+destination="${1:?Usage: bin/prepare-armbian NEW_DIRECTORY}"
+mkdir -- "$destination"
+git -C "$destination" init -q
+git -C "$destination" remote add upstream https://github.com/armbian/build.git
+git -C "$destination" fetch --depth=1 upstream "$ARMBIAN_REV"
+git -C "$destination" checkout --detach FETCH_HEAD
+git -C "$destination" apply --check "$repo/armbian/kebab.patch"
+git -C "$destination" apply "$repo/armbian/kebab.patch"
+
+userpatches="$destination/userpatches"
+mkdir -p "$userpatches/overlay"
+cp -a "$repo/armbian/overlay/." "$userpatches/overlay/"
+install -m755 "$repo/armbian/customize-image.sh" "$userpatches/customize-image.sh"

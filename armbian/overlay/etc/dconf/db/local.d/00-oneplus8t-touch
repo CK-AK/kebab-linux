@@ -1,0 +1,14 @@
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+
+[org/gnome/desktop/interface]
+enable-animations=true
+text-scaling-factor=1.15
+
+[org/gnome/desktop/peripherals/touchpad]
+tap-to-click=true
+natural-scroll=true
+
+[org/gnome/settings-daemon/plugins/orientation]
+active=true
+

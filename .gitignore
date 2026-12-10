@@ -1,0 +1,12 @@
+/work/
+/firmware/
+*.img
+*.img.xz
+*.mbn
+*.dtb
+*.dtbo
+*.deb
+*.nmconnection
+*.pem
+*.key
+*.log
