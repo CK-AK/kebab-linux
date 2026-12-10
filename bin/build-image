@@ -6,6 +6,7 @@ source "$repo/armbian/revisions.env"
 command=build
 if [[ "${1:-}" == --config-only ]]; then
     command=config-dump-json
+    export CI=false # The framework otherwise puts CI group markers in the JSON stream.
 elif [[ $# != 0 ]]; then
     echo 'Usage: bin/build-image [--config-only]' >&2
     exit 2
@@ -25,8 +26,9 @@ if [[ "$command" == build ]]; then
     done
 fi
 
-mkdir -p "$repo/work"
-run="$(mktemp -d "$repo/work/build.XXXXXX")"
+work_dir="${KEBAB_WORK_DIR:-$repo/work}"
+mkdir -p "$work_dir"
+run="$(mktemp -d "$work_dir/build.XXXXXX")"
 "$repo/bin/prepare-armbian" "$run/armbian"
 git init -q "$run/kernel"
 git -C "$run/kernel" fetch --depth=1 "$KERNEL_URL" "$KERNEL_REV"

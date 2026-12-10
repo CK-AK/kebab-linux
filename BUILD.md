@@ -20,7 +20,7 @@ Supply authorized OnePlus firmware files `a650_zap.mbn`, `adsp.mbn`, `cdsp.mbn` 
 KEBAB_FIRMWARE_DIR=/path/to/authorized-firmware bin/build-image
 ```
 
-The defaults are Resolute GNOME and the deployed kernel configuration. Set `KEBAB_CONFIG=current` for BinderFS or `KEBAB_RELEASE=noble` for the historical local GNOME profile. Armbian applies its standard config hooks and package ABI naming. Use the standalone procedure above for the exact manually deployed config and release string. A fresh build is a new system image and requires its own acceptance test.
+Set `KEBAB_WORK_DIR` to place the build on a separate filesystem. The defaults are Resolute GNOME and the deployed kernel configuration. Set `KEBAB_CONFIG=current` for BinderFS or `KEBAB_RELEASE=noble` for the historical local GNOME profile. Armbian applies its standard config hooks and package ABI naming. Use the standalone procedure above for the exact manually deployed config and release string. A fresh build is a new system image and requires its own acceptance test.
 
 Armbian's ABL extension emits the matching `*.rootfs.img`, `*.boot_sm8250-oneplus-kebab.img` and recovery variant under the build output directory, optionally compressed. The standard kebab boot format appends the production DTB. The Android DTBO partition is a separate input managed per device; retain its verified original backup and hash for recovery.
 
