@@ -42,7 +42,12 @@ fi
 
 printf 'Build directory %s\n' "$run/armbian" >&2
 cd "$run/armbian"
-exec ./compile.sh "$command" BOARD=oneplus-kebab BRANCH=current \
+framework_options=()
+if [[ "$command" == build && "$EUID" == 0 ]]; then
+    framework_options+=(ALLOW_ROOT=yes)
+    exec </dev/null
+fi
+exec ./compile.sh "$command" "${framework_options[@]}" BOARD=oneplus-kebab BRANCH=current \
     RELEASE="${KEBAB_RELEASE:-resolute}" BUILD_MINIMAL=no BUILD_DESKTOP=yes \
     DESKTOP_ENVIRONMENT=gnome DESKTOP_TIER=mid KERNEL_CONFIGURE=no \
     KERNEL_BTF=no EXPERT=yes SHARE_LOG=no COMPRESS_OUTPUTIMAGE=xz \
