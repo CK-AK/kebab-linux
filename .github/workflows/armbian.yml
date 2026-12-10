@@ -12,9 +12,9 @@ jobs:
       - run: |
           source armbian/revisions.env
           bin/build-image --config-only > armbian-config.json
-          jq -e --arg rev "$KERNEL_REV" --arg url "$KERNEL_URL" "
-            .KERNELPATCHDIR == \"\" and
-            .LINUXCONFIG == \"linux-sm8250-current\" and
-            (.WANT_ARTIFACT_KERNEL_INPUTS_ARRAY | any(contains(\"KERNELBRANCH=commit:\$rev\"))) and
-            (.WANT_ARTIFACT_KERNEL_INPUTS_ARRAY | any(contains(\"KERNELSOURCE=\$url\")))
-          " armbian-config.json
+          jq -e --arg rev "$KERNEL_REV" --arg url "$KERNEL_URL" '
+            .KERNELPATCHDIR == "" and
+            .LINUXCONFIG == "linux-sm8250-current" and
+            (.WANT_ARTIFACT_KERNEL_INPUTS_ARRAY | any(contains("KERNELBRANCH=commit:" + $rev))) and
+            (.WANT_ARTIFACT_KERNEL_INPUTS_ARRAY | any(contains("KERNELSOURCE=" + $url)))
+          ' armbian-config.json
